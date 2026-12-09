@@ -33,7 +33,14 @@ public final class CardParser {
 
     private static final Pattern CARD = Pattern.compile(
             "(KB국민|국민|신한|삼성|현대|롯데|하나|우리|NH농협|농협|BC|비씨|IBK기업|IBK|씨티|카카오뱅크|토스뱅크|케이뱅크|수협|광주|전북|제주)");
-    private static final Pattern DATE_TIME = Pattern.compile("(\\d{1,2})[/.\\-](\\d{1,2})\\s*(\\d{1,2}):(\\d{2})");
+    // 2026.12.08 19:30 / 2026-12-08 19:30 / 2026년 12월 8일 19:30
+    private static final Pattern FULL_DATE_TIME = Pattern.compile(
+            "(20\\d{2})\\s*[./\\-년]\\s*(\\d{1,2})\\s*[./\\-월]\\s*(\\d{1,2})\\s*일?\\s*(\\d{1,2}):(\\d{2})(?::\\d{2})?");
+    // 12/08 19:30 / 12.08 19:30 / 12-08 19:30 / 12월08일 19:30
+    private static final Pattern DATE_TIME = Pattern.compile(
+            "(\\d{1,2})\\s*[/.\\-월]\\s*(\\d{1,2})\\s*일?\\s*(\\d{1,2}):(\\d{2})(?::\\d{2})?");
+    // 19:30 (날짜 없이 시각만)
+    private static final Pattern TIME_ONLY = Pattern.compile("(?<![\\d:])(\\d{1,2}):(\\d{2})(?::\\d{2})?(?![\\d:])");
     private static final Pattern INSTALLMENT = Pattern.compile("(일시불|\\d{1,2}\\s*개월)");
     private static final Pattern AMOUNT = Pattern.compile("([\\d,]+)\\s*원");
     private static final Pattern AMOUNT_EXCLUDE = Pattern.compile("누적|잔액|한도|포인트|가능");
@@ -67,19 +74,35 @@ public final class CardParser {
         Matcher im = INSTALLMENT.matcher(flat);
         if (im.find()) r.installment = im.group(1).replaceAll("\\s+", "");
 
+        // 승인 시각: 연월일시 → 월일시 → 시각만 순서로 시도. now = 문자를 받은 시각
+        int timeEnd = -1;
+        Matcher fm = FULL_DATE_TIME.matcher(text);
         Matcher dm = DATE_TIME.matcher(text);
-        if (dm.find()) {
-            try {
-                LocalDateTime ldt = LocalDateTime.of(now.getYear(),
-                        Integer.parseInt(dm.group(1)), Integer.parseInt(dm.group(2)),
-                        Integer.parseInt(dm.group(3)), Integer.parseInt(dm.group(4)));
-                ZonedDateTime z = ldt.atZone(now.getZone());
+        Matcher tm = TIME_ONLY.matcher(text);
+        try {
+            if (fm.find()) {
+                ZonedDateTime z = LocalDateTime.of(num(fm, 1), num(fm, 2), num(fm, 3), num(fm, 4), num(fm, 5))
+                        .atZone(now.getZone());
+                r.usedAtMillis = z.toInstant().toEpochMilli();
+                timeEnd = fm.end();
+            } else if (dm.find()) {
+                ZonedDateTime z = LocalDateTime.of(now.getYear(), num(dm, 1), num(dm, 2), num(dm, 3), num(dm, 4))
+                        .atZone(now.getZone());
                 if (z.isAfter(now.plusDays(1))) z = z.minusYears(1); // 1월에 받은 12월 사용분
                 r.usedAtMillis = z.toInstant().toEpochMilli();
-            } catch (DateTimeException ignored) {
+                timeEnd = dm.end();
+            } else if (tm.find()) {
+                ZonedDateTime z = now.toLocalDate().atTime(num(tm, 1), num(tm, 2)).atZone(now.getZone());
+                if (z.isAfter(now.plusHours(1))) z = z.minusDays(1); // 자정 직후에 받은 전날 사용분
+                r.usedAtMillis = z.toInstant().toEpochMilli();
+                timeEnd = tm.end();
             }
+        } catch (DateTimeException ignored) {
+            r.usedAtMillis = null;
+        }
 
-            String rest = text.substring(dm.end());
+        if (timeEnd >= 0) {
+            String rest = text.substring(timeEnd);
             rest = MERCHANT_STOP.split(rest, 2)[0];
             for (String line : rest.split("\n")) {
                 String t = line.trim();
@@ -90,5 +113,9 @@ public final class CardParser {
             }
         }
         return r;
+    }
+
+    private static int num(Matcher m, int group) {
+        return Integer.parseInt(m.group(group));
     }
 }

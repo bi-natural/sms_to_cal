@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -25,6 +26,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -35,7 +37,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_CALENDAR = 1;
     private static final String SAMPLE =
-            "[Web발신]\n신한카드(1234)승인 홍*동 12,500원(일시불)12/08 19:30 스타벅스 누적1,234,567원";
+            "[Web발신]\n신한카드(1234)승인 홍*동 12,500원(일시불)%s 스타벅스 누적1,234,567원";
 
     private Prefs prefs;
     private LinearLayout root;
@@ -72,6 +74,16 @@ public class MainActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         scroll.addView(root);
         setContentView(scroll);
+        // Android 15 전체화면(edge-to-edge)에서 상태바·내비게이션 바에 내용이 가리지 않도록 여백 추가
+        // (위쪽은 액션바가 이미 처리하므로 아래·좌우만)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left, 0, bars.right, bars.bottom);
+                return insets;
+            });
+        }
 
         header("카드 알림 → 캘린더");
         enabledSwitch = new Switch(this);
@@ -201,12 +213,16 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            CardParser.Result r = CardParser.parse(SAMPLE, ZonedDateTime.now());
-            r.usedAtMillis = System.currentTimeMillis();
+            // 승인 시각을 '5분 전'으로 적은 예시 문자를 만들어, 그 승인 시각에 들어가는지 확인
+            ZonedDateTime now = ZonedDateTime.now();
+            String approvedAt = now.minusMinutes(5).format(DateTimeFormatter.ofPattern("MM/dd HH:mm"));
+            String sample = String.format(SAMPLE, approvedAt);
+            CardParser.Result r = CardParser.parse(sample, now);
             r.merchant = "테스트 " + r.merchant;
-            CalendarWriter.insert(this, calId, r, "[테스트]\n" + SAMPLE, prefs.durationMinutes());
-            prefs.addLog("🧪 " + r.eventTitle());
-            toast("지금 시각에 테스트 일정을 넣었습니다");
+            CalendarWriter.insert(this, calId, r, "[테스트]\n" + sample, prefs.durationMinutes(),
+                    System.currentTimeMillis());
+            prefs.addLog("🧪 " + approvedAt + " " + r.eventTitle());
+            toast("승인 시각 " + approvedAt + "에 테스트 일정을 넣었습니다");
         } catch (Exception e) {
             toast("실패: " + e.getMessage());
         }

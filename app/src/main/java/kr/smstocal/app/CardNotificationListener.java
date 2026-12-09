@@ -6,7 +6,12 @@ import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Date;
+import java.util.Locale;
 
 /** 문자/카드앱 알림을 받아 카드 승인·취소면 캘린더에 기록 */
 public class CardNotificationListener extends NotificationListenerService {
@@ -37,7 +42,9 @@ public class CardNotificationListener extends NotificationListenerService {
         if (!p.keywordPattern().matcher(raw).find()) return;
         if (p.isDuplicate(body)) return;
 
-        CardParser.Result r = CardParser.parse(raw, ZonedDateTime.now());
+        long received = sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis();
+        CardParser.Result r = CardParser.parse(raw,
+                Instant.ofEpochMilli(received).atZone(ZoneId.systemDefault()));
         if (r.amount == null) {
             p.addLog("건너뜀(금액 없음): " + oneLine(body));
             p.markSeen(body);
@@ -48,9 +55,11 @@ public class CardNotificationListener extends NotificationListenerService {
             p.addLog("⚠️ 캘린더가 선택되지 않아 저장 못 함: " + r.eventTitle());
             return;
         }
-        CalendarWriter.insert(this, calId, r, raw, p.durationMinutes());
+        CalendarWriter.insert(this, calId, r, raw, p.durationMinutes(), received);
         p.markSeen(body);
-        p.addLog("✅ " + r.eventTitle());
+        long at = r.usedAtMillis != null ? r.usedAtMillis : received;
+        String when = new SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(new Date(at));
+        p.addLog("✅ " + when + (r.usedAtMillis != null ? " " : "(수신시각) ") + r.eventTitle());
     }
 
     /** [제목, 본문] — 긴 문자는 BigText, 대화형 알림은 마지막 메시지 사용 */

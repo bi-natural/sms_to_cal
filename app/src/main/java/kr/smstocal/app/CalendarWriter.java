@@ -58,9 +58,10 @@ public final class CalendarWriter {
     }
 
     /** 일정 추가. 성공하면 새 일정 URI, 실패하면 예외 */
-    public static Uri insert(Context c, long calendarId, CardParser.Result r, String raw, int minutes) {
+    /** fallbackMillis: 문자에서 승인 시각을 못 찾았을 때 쓸 시각(알림 수신 시각) */
+    public static Uri insert(Context c, long calendarId, CardParser.Result r, String raw, int minutes, long fallbackMillis) {
         if (!hasPermission(c)) throw new IllegalStateException("캘린더 권한 없음");
-        long start = r.usedAtMillis != null ? r.usedAtMillis : System.currentTimeMillis();
+        long start = r.usedAtMillis != null ? r.usedAtMillis : fallbackMillis;
         ContentValues v = new ContentValues();
         v.put(CalendarContract.Events.CALENDAR_ID, calendarId);
         v.put(CalendarContract.Events.TITLE, r.eventTitle());
