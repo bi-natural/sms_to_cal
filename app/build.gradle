@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'kr.smstocal.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'kr.smstocal.app'
+        minSdk 28
+        targetSdk 35
+        // GitHub Actions 실행 번호를 버전 코드로 써서 새 빌드를 덮어쓰기 설치할 수 있게 함
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+
+    // 개인용 고정 서명키: 빌드마다 서명이 같아야 업데이트 설치가 됨
+    signingConfigs {
+        fixed {
+            storeFile file('signing.keystore')
+            storePassword 'smstocal'
+            keyAlias 'smstocal'
+            keyPassword 'smstocal'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixed
+        }
+        debug {
+            signingConfig signingConfigs.fixed
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
