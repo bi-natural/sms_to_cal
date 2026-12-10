@@ -45,6 +45,10 @@ public final class CardParser {
     private static final Pattern AMOUNT = Pattern.compile("([\\d,]+)\\s*원");
     private static final Pattern AMOUNT_EXCLUDE = Pattern.compile("누적|잔액|한도|포인트|가능");
     private static final Pattern MERCHANT_STOP = Pattern.compile("누적|잔액|사용가능");
+    private static final Pattern MERCHANT_LABEL = Pattern.compile(
+            "(?:가맹점명?|사용처|이용처|이용가맹점|승인가맹점)\\s*[:：]\\s*([^\\n]+)");
+    private static final Pattern OTHER_LABEL = Pattern.compile(
+            "^(?:카드|일시|승인일시|이용일시|금액|승인금액|이용금액|할부|승인번호|결제|회원)\\s*[:：]");
 
     private CardParser() {}
 
@@ -101,18 +105,24 @@ public final class CardParser {
             r.usedAtMillis = null;
         }
 
-        if (timeEnd >= 0) {
-            String rest = text.substring(timeEnd);
-            rest = MERCHANT_STOP.split(rest, 2)[0];
+        // 가맹점: '가맹점: OOO' 같은 표기가 있으면 우선(카카오 알림톡), 없으면 승인 시각 뒤 첫 텍스트
+        Matcher lm = MERCHANT_LABEL.matcher(text);
+        if (lm.find()) {
+            r.merchant = clip(lm.group(1).trim());
+        } else if (timeEnd >= 0) {
+            String rest = MERCHANT_STOP.split(text.substring(timeEnd), 2)[0];
             for (String line : rest.split("\n")) {
                 String t = line.trim();
-                if (!t.isEmpty()) {
-                    r.merchant = t.length() > 40 ? t.substring(0, 40) : t;
-                    break;
-                }
+                if (t.isEmpty() || OTHER_LABEL.matcher(t).find() || AMOUNT.matcher(t).find()) continue;
+                r.merchant = clip(t);
+                break;
             }
         }
         return r;
+    }
+
+    private static String clip(String s) {
+        return s.length() > 40 ? s.substring(0, 40) : s;
     }
 
     private static int num(Matcher m, int group) {

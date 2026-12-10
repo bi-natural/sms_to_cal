@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private TextView statusNotif, statusCal, statusBattery, logView;
     private Button btnNotif, btnCal, btnBattery;
     private Spinner calSpinner;
-    private EditText keywordEdit, pkgEdit, durationEdit;
+    private EditText keywordEdit, pkgEdit, kakaoEdit, durationEdit;
     private Switch enabledSwitch;
     private final List<CalendarWriter.CalendarInfo> calendars = new ArrayList<>();
     private boolean spinnerReady;
@@ -122,8 +122,11 @@ public class MainActivity extends Activity {
         header("3. 감지 조건");
         small("키워드(정규식) — 알림에 이 패턴이 있어야 처리");
         keywordEdit = edit(prefs.keyword(), InputType.TYPE_CLASS_TEXT);
-        small("대상 앱 패키지(쉼표 구분, 비우면 모든 앱). 카드사 앱/카카오톡 알림도 받으려면 추가: com.kakao.talk 등");
+        small("대상 앱 패키지(쉼표 구분, 비우면 모든 앱). 카카오톡: com.kakao.talk");
         pkgEdit = edit(prefs.packages(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        small("카카오톡 채널명 필터(정규식) — 알림 제목(보낸 채널)이 이 패턴과 맞을 때만 처리. 예: 카드|페이");
+        kakaoEdit = edit(prefs.kakaoSender(), InputType.TYPE_CLASS_TEXT);
+        small("※ 카카오톡 → 설정 → 알림 → '메시지 미리보기'가 켜져 있어야 내용을 읽을 수 있습니다");
         small("일정 길이(분)");
         durationEdit = edit(String.valueOf(prefs.durationMinutes()), InputType.TYPE_CLASS_NUMBER);
         button("설정 저장", v -> saveSettings());
@@ -188,10 +191,12 @@ public class MainActivity extends Activity {
 
     private void saveSettings() {
         String kw = keywordEdit.getText().toString().trim();
+        String kakao = kakaoEdit.getText().toString().trim();
         try {
             Pattern.compile(kw);
+            Pattern.compile(kakao);
         } catch (PatternSyntaxException e) {
-            toast("키워드 정규식 오류: " + e.getDescription());
+            toast("정규식 오류: " + e.getDescription());
             return;
         }
         int dur;
@@ -202,6 +207,7 @@ public class MainActivity extends Activity {
         }
         prefs.setKeyword(kw.isEmpty() ? Prefs.DEFAULT_KEYWORD : kw);
         prefs.setPackages(pkgEdit.getText().toString().trim());
+        prefs.setKakaoSender(kakao.isEmpty() ? Prefs.DEFAULT_KAKAO_SENDER : kakao);
         prefs.setDurationMinutes(Math.max(1, dur));
         toast("저장했습니다");
     }

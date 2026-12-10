@@ -15,7 +15,10 @@ import java.util.regex.PatternSyntaxException;
 /** 설정값, 중복 방지 기록, 최근 처리 로그 */
 public final class Prefs {
     public static final String DEFAULT_KEYWORD = "승인|취소";
-    public static final String DEFAULT_PACKAGES = "com.samsung.android.messaging, com.google.android.apps.messaging";
+    public static final String KAKAO = "com.kakao.talk";
+    public static final String DEFAULT_PACKAGES = "com.samsung.android.messaging, com.google.android.apps.messaging, " + KAKAO;
+    /** 카카오톡은 알림 제목(채널명)이 이 패턴과 맞을 때만 처리 — 일반 대화 오인 방지 */
+    public static final String DEFAULT_KAKAO_SENDER = "카드";
     private static final String SEP = "\u001E";
     private static final int MAX_LOG = 30;
     private static final int MAX_SEEN = 50;
@@ -25,6 +28,18 @@ public final class Prefs {
 
     private Prefs(Context c) {
         sp = c.getApplicationContext().getSharedPreferences("settings", Context.MODE_PRIVATE);
+        migrate();
+    }
+
+    /** 이전 버전에서 대상 앱을 저장해 둔 경우에도 카카오톡을 한 번 추가 */
+    private void migrate() {
+        if (sp.getBoolean("mig_kakao", false)) return;
+        SharedPreferences.Editor e = sp.edit().putBoolean("mig_kakao", true);
+        String saved = sp.getString("packages", null);
+        if (saved != null && !saved.trim().isEmpty() && !saved.contains(KAKAO)) {
+            e.putString("packages", saved.trim() + ", " + KAKAO);
+        }
+        e.apply();
     }
 
     public static Prefs get(Context c) {
@@ -59,6 +74,17 @@ public final class Prefs {
             if (p.trim().equals(pkg)) return true;
         }
         return false;
+    }
+
+    public String kakaoSender() { return sp.getString("kakao_sender", DEFAULT_KAKAO_SENDER); }
+    public void setKakaoSender(String v) { sp.edit().putString("kakao_sender", v).apply(); }
+
+    public Pattern kakaoSenderPattern() {
+        try {
+            return Pattern.compile(kakaoSender());
+        } catch (PatternSyntaxException e) {
+            return Pattern.compile(DEFAULT_KAKAO_SENDER);
+        }
     }
 
     public int durationMinutes() { return sp.getInt("duration", 10); }
